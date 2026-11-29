@@ -577,7 +577,7 @@ function renderTables(){
       '<td class="num">' + c.done + ' / ' + c.total + '</td><td class="num">' + (c.total - c.done) + '</td><td>' + segStr(c.plan) + '</td></tr>').join('') +
     '<tr class="is-sum"><th scope="row">合计</th><td class="num">' + dn + ' / ' + tot + '</td><td class="num">' + (tot - dn) + '</td>' +
       '<td>时间预算 ' + CY.budget.need + ' / 可用 ' + CY.budget.have + '，余量 ' + CY.budget.left + '</td></tr></tbody></table>' +
-    '<p class="ptable__foot">已学为规划 v6 成文时的口径，不随页面自动变动</p>';
+    '<p class="ptable__foot">已学讲数随学习痕迹每晚自动更新（精讲／精练／综合刷题各算 1 讲）</p>';
   $('#goalTable').innerHTML =
     '<div class="ptable__head"><span>本期目标</span><span class="ptable__sum">仍然不设分数线、不刷模拟题、不看排名</span></div>' +
     '<table class="ptable"><thead><tr><th>#</th><th>目标</th><th>证据</th></tr></thead><tbody>' +

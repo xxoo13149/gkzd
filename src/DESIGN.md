@@ -204,3 +204,24 @@
 - 定时任务 token：fine-grained PAT（只授权 gkzd 仓库、Contents RW），由用户存于 IMA 知识库文档「GitHub 同步令牌」，任务每晚会话读取后 `export GITHUB_TOKEN`；取不到如实报错终止。token 绝不写入仓库、网页、恢复包或汇报消息。
 - WorkBuddy 旧链接（`aea6f47a0565841ad...`）降级为备用入口，只由用户主会话手动维护；定时任务任何情况下不碰它。
 - 如实边界：GitHub Pages 在中国大陆直连可能时快时慢甚至打不开，用户已知情并将亲自实测；若不可用，备用入口仍是 WorkBuddy 链接。
+
+### 2026-11-28 · v6 周期墙窄屏孤字/拆词防回归（三项核验全绿后发版）
+- 官方 `check-text-wrap` 在 375px 报 33 处：32 处周期格孤字/拆词 + 1 处答案串拆词。根因两条：
+  1. 周期格曾用 `font-size:0 + ::after{content:attr(data-s)}` 显示单字简称——视觉正常，但**隐藏的真实文本节点仍进 innerText**，核验脚本逐字取 ClientRect 把它判成「日号/期末」两行孤字。
+  2. 正文 `基期量 1–5 BBBBC` 里 `BBBBC/DCADB/CBCB` 被 Seg 拆词，跨行时空格被 `trim()` 丢，拼成「5BBBBC」判拆词。
+- 修法（不靠加宽容器、不靠放宽核验）：
+  1. `app.js` 周期格改**双真实 span**：`.cyc__full`（全文）+ `.cyc__short`（单字简称 `aria-hidden`）；CSS 默认隐藏 `.cyc__short`，仅 ≤620px 断点用 `display:none` 切全文/简称。`display:none` 的文本不进 innerText，脚本不再逐字误判，同时彻底移除 `data-s` + `::after` hack。
+  2. `segParts()` 把「空白 + 纯大写答案串（`^[A-Z]{2,}$`）」用不换行空格 `\u00A0` 粘连，且不在大写串前插 `<wbr>`，整段不可断。
+- 发版后四项官方核验全部 EXIT 0：`check-text-wrap`（三视口 0 问题）、`check-icons`、`check-copy --style-only`、`check-transitions`（4 触发器 0 瞬间切换）。
+- 浏览器冒烟：90 格周期墙、3 档切换、6 目标/7 课程行、280 条痕迹、下一节点、倒计时 365 天（2027-11-28 国考），零 JS 错误。
+- 发版：commit `ce12e7a7c5`，`remote_match=true`、`build=built`、Pages 首尾抽查通过；线上 MD5 与本地产物一致（`be23c66a...`，1,009,552 B）。
+
+### 2026-11-29 · 课程总账随定时任务自动更新
+- 需求：课程总账**形式不变**（6 门课汇总表），但每晚定时任务同步新痕迹时要自动判断「某门课又完成一讲」并更新已学讲数；资料分析已学完 20 讲（done 17→20）。
+- 规则（用户口径）：精讲 / 精练 / 综合刷题各算 1 讲；讲次靠知识库痕迹**标题前缀**识别（如「资料精讲一」「资料综合刷题一」）。
+- 实现（`sync_ima.py`）：
+  - `parse_lesson(title, topic)`：标题含 精讲/精练/综合刷题/讲义/第N课 → 一讲；纯限时真题/模考/套卷/复盘/诊断基线不算讲（综合刷题优先算）。讲次 key = `板块|类型|序号`，序号取类型词后中文/阿拉伯数字，缺失则用标题去噪前 20 字。
+  - `update_course_progress(fresh)`：新痕迹解析出的讲次，按 key 去重写入 `config.js` 的 `cycle.countedLessons`，对应 `courses[].done` +1，到 `total` 上限不再加；在 `add_traces()` 追加痕迹后自动调用，幂等（重复触发不再 +1）。
+  - 只改 `config.js` 的 done/countedLessons 两处；考试日、周期排期、节点、语录不动。
+- 任务指令 `.lsf/task-prompt.txt`：补充 above 规则 + 汇报里列出哪几门课 done 被 +1。
+- 防回归：四项官方核验全绿（tw/icons/copy/transitions）；浏览器确认资料 20/20、合计 21/105；端到端测试新增讲次计数与幂等均通过。

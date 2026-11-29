@@ -42,15 +42,18 @@ window.GK_CONFIG = {
       { date: '2026-12-31', n: 1 }, { date: '2027-01-31', n: 2 },
       { date: '2027-02-14', n: 3 }, { date: '2027-02-21', n: 4 }
     ],
-    /* 课程总账（已学为 v6 成文时的截图口径，不随页面自动变动） */
+    /* 课程总账：done = 已学讲数（基线权威值）；每晚定时任务从新痕迹标题前缀自动累计，
+       累计过的讲次记在 countedLessons 里做幂等去重。精讲/精练/综合刷题各算 1 讲。 */
     courses: [
-      { name: '资料分析', total: 20, done: 17, plan: '块 A 开头收尾' },
+      { name: '资料分析', total: 20, done: 20, plan: '块 A 已收尾' },
       { name: '判断推理', total: 19, done: 0,  plan: '块 A 主攻' },
       { name: '数量关系', total: 15, done: 0,  plan: '块 A 尾' },
       { name: '申论',     total: 17, done: 1,  plan: '全程穿插（每周 1–2 讲）' },
       { name: '言语理解', total: 16, done: 0,  plan: '块 C 主攻' },
       { name: '科学推理', total: 18, done: 0,  plan: '全程穿插' }
     ],
+    /* 已由定时任务计入总账的讲次标识「板块|讲次」，初始为空=基线已含截至成文时的讲次 */
+    countedLessons: [],
     budget: { need: '≈ 111h', have: '≈ 135h', left: '≈ 24h（约 20%）' },
     /* 每天怎么过（加压后的三档），拆法为原文 */
     tiers: [

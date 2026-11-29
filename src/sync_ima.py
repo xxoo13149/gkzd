@@ -107,6 +107,79 @@ def read_existing_dates(path):
     return set(re.findall(r"date:\s*'(\d{4}-\d{2}-\d{2})'", body)), text
 
 
+def parse_lesson(title, topic):
+    """从痕迹标题解析一条「课程讲次」，返回 (板块, 讲次key) 或 None。
+
+    只认明确的课程讲：标题含 精讲 / 精练 / 综合刷题（讲义自学也算精讲）。
+    纯练习（限时真题/模考/套卷/复盘/诊断基线）不算讲，避免把训练记成课程。
+    讲次 key = 板块|类型|序号，用于 countedLessons 幂等去重。
+    """
+    t = str(title or '')
+    # 综合刷题优先算讲；其余纯训练词直接排除
+    if '综合刷题' not in t and re.search(r'限时真题|模考|套卷|整卷|复盘|诊断基线', t):
+        return None
+    typ = None
+    if '综合刷题' in t: typ = '综合刷题'
+    elif '精讲' in t: typ = '精讲'
+    elif '精练' in t: typ = '精练'
+    elif ('讲义' in t or re.search(r'第\s*[一二三四五六七八九十\d]+\s*讲', t)
+          or re.search(r'第\s*[一二三四五六七八九十\d]+\s*课', t)): typ = '精讲'
+    if not typ:
+        return None
+    m = re.search(r'(?:综合刷题|精讲|精练|讲义|讲|课)\s*第?\s*([一二三四五六七八九十]|\d+)', t)
+    seq = m.group(1) if m else re.sub(r'[\s\W_]+', '', t)[:20]
+    board = str(topic or '').strip()
+    if not board:
+        for b in ['资料分析','判断推理','数量关系','言语理解','申论','科学推理','常识判断','政治理论','公基']:
+            if b in t or b[:2] in t:
+                board = b; break
+    if not board:
+        return None
+    return board, board + '|' + typ + '|' + seq
+
+
+def update_course_progress(fresh):
+    """把新增痕迹里的课程讲次计入 config.js 课程总账，幂等；返回更新摘要。"""
+    cfg = os.path.join(SRC, "config.js")
+    text = open(cfg, encoding="utf-8").read()
+    cm = re.search(r"countedLessons:\s*\[([^\]]*)\]", text)
+    if not cm:
+        return {"error": "config.js 找不到 countedLessons"}
+    seen = set(re.findall(r"'([^']+)'", cm.group(1)))
+    bumps = []
+    for t in fresh:
+        r = parse_lesson(t.get('title'), t.get('topic'))
+        if not r:
+            continue
+        board, key = r
+        if key in seen:
+            continue
+        seen.add(key)
+        bumps.append((board, key))
+    if not bumps:
+        return {"bumped": [], "reason": "新增痕迹里没有可计数的课程讲次"}
+    text = re.sub(r"countedLessons:\s*\[[^\]]*\]",
+                  "countedLessons: [" + ",".join("'" + k + "'" for k in sorted(seen)) + "]",
+                  text, count=1)
+    from collections import Counter
+    for board, n in Counter(b for b, _ in bumps).items():
+        pat = re.compile(r"\{ name: '" + re.escape(board) + r"'[^}]*?done:\s*(\d+)")
+        m = pat.search(text)
+        if not m:
+            log("课程总账：config.js 找不到板块 " + board)
+            continue
+        row = m.group(0)
+        tm = re.search(r"total:\s*(\d+)", row)
+        cap = int(tm.group(1)) if tm else 10 ** 6
+        old = int(m.group(1))
+        newv = min(cap, old + n)
+        a, b = m.span(1)
+        text = text[:a] + str(newv) + text[b:]
+        log("课程总账 %s: %d -> %d (+%d, 上限 %d)" % (board, old, newv, n, cap))
+    open(cfg, "w", encoding="utf-8").write(text)
+    return {"bumped": [{"board": b, "key": k} for b, k in bumps]}
+
+
 def add_traces(json_path):
     """返回 (新增的 date 列表, 是否改动文件)。"""
     if not json_path:
@@ -143,6 +216,12 @@ def add_traces(json_path):
     text = text.replace(marker, marker + block, 1)
     open(path, "w", encoding="utf-8").write(text)
     log(f"追加 {len(fresh)} 条: {[t.get('date') for t in fresh]}")
+    # 课程总账随新痕迹自动更新（只解析课程讲次，幂等；不改考试日/周期/节点）
+    try:
+        progress = update_course_progress(fresh)
+        log("课程总账更新: " + json.dumps(progress, ensure_ascii=False))
+    except Exception as e:
+        log("课程总账更新失败（不影响痕迹追加）: " + str(e)[:160])
     return [t.get("date") for t in fresh], True
 
 
