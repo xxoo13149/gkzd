@@ -344,10 +344,10 @@ function planFor(key){
   const seg = CY.lectures.find(s => key >= s.from && key <= s.to) || {};
   const extra = CY.extra.filter(e => e.date === key).map(e => e.course);
   const tasks = [], sat = dow === 6, sun = dow === 0, wk = pos.week, good = tier === 'good';
-  const lecture = n => mk('lecture', {min: P.lecture.min * n}, P.lecture.text.replace('{n}', n).replace('{course}', seg.course));
+  const lecture = n => mk('lecture', {min: P.lecture.min * n}, P.lecture.text.replace('{n}', n).replace('{course}', seg.course || '当天课时'));
   if (seg.kind === 'final'){
-    /* 期末块：中午数量照旧；晚上 20 分钟软件练；每周 3 讲（申论 1 + 科学推理 2）按周一/周五科学、周三申论摊开 */
-    tasks.push(mk('noon', P.noon), mk('keep', P.keep));
+    /* 期末块（v9）：中午 15 题维持手感；每周 3 课时（申论 1 + 科学推理 2）按周一/周五科学、周三申论摊开 */
+    tasks.push(mk('keep', P.keep));
     if (dow === 3) extra.push('申论');
     else if (dow === 1 || dow === 5) extra.push('科学推理');
   } else if (seg.kind === 'buffer'){
@@ -356,6 +356,8 @@ function planFor(key){
     tasks.push(mk('a', P.wrapA), mk('b', P.wrapB));
   } else {
     const dbl = !!seg.weekendDouble && (sat || sun);
+    /* v9 判断推理启动日：先做「图形推理入口 60 分钟」，做完再开讲 */
+    if (seg.kickoff && P.kickoff) tasks.push(mk('kickoff', P.kickoff));
     if (!sat || good) tasks.push(mk('noon', P.noon));
     if (sat){
       tasks.push(lecture(2), mk('review', P.review));
@@ -370,7 +372,7 @@ function planFor(key){
     if (dow === 3) extra.push('申论');
     if (dow === 5 && seg.course !== '科学推理') extra.push('科学推理');
   }
-  extra.forEach((c, i) => tasks.push({ id: 'extra' + i, text: c + ' 1 讲', min: 55 }));
+  extra.forEach((c, i) => tasks.push({ id: 'extra' + i, text: c + ' 1 课时', min: 60 }));
   return Object.assign(out, { tasks: tasks });
 }
 function renderTasks(){
@@ -490,11 +492,11 @@ function renderCycle(){
       const cls = ['cyc__day', 'is-b-' + (blk ? blk.id : 'none'),
         done ? 'is-done' : '', today ? 'is-today' : '', dd > 0 ? 'is-future' : 'is-past',
         exams[k] ? 'is-exam' : '', (blk && k === blk.start) ? 'is-first' : ''];
-      /* 格子里写当天主讲课：整卷 > 期末 / 缓冲 / 收口 > 主讲（周六与双讲段周日标 ×2）＋ 穿插讲 */
+      /* 格子里写当天主讲课：整卷 > 期末 / 缓冲 / 收口 > 主讲（周六与双讲段周日标「双课时」）＋ 穿插课时 */
       const seg = CY.lectures.find(x => k >= x.from && k <= x.to) || {};
       const ex = CY.extra.filter(e => e.date === k).map(e => e.course);
       let name = '', short = '';
-      /* 周六一律双讲（周节奏模板：周六 2 讲）；周日只在「周末双讲」段双讲 */
+      /* 周六一律双课时（v9 周节奏：周六 2 课时）；周日只在「周末双课时」段双课时 */
       const dbl = (i === 0 && seg.kind === 'main') || (!!seg.weekendDouble && i === 1);
       /* 格内一行 =「日号 + 当天主讲课」，不折行（短文本按钮不允许末行孤字）；
          「双讲」与穿插讲放在 .cyc__x，中窄屏隐藏，最窄屏退成单字简称 */
@@ -505,16 +507,16 @@ function renderCycle(){
       else if (seg.kind === 'wrap'){ name = 'A4 收口'; full2 = '三张 A4 收口'; short = '收'; }
       else if (seg.course){
         name = seg.course; short = shortOf(seg.course) + (dbl ? '双' : '');
-        if (dbl) full2 = seg.course + ' 双讲';
+        if (dbl) full2 = seg.course + ' 双课时';
         if (ex.length) full2 = (full2 || seg.course) + ' ＋' + ex.join('／');
       }
-      else if (ex.length){ name = ex.join(' / ') + ' 1 讲'; short = ex.map(shortOf).join('/'); }
+      else if (ex.length){ name = ex.join(' / ') + ' 1 课时'; short = ex.map(shortOf).join('/'); }
       const shown = full2 || name;
       const label = full(d) + ' · 第 ' + (idx + 1) + ' 天' + (blk ? ' · ' + blk.label : '') +
         (shown ? '，' + shown : '') + (done ? '，留过痕迹' : '') + (today ? '，今天' : '');
       let body = segStr(name);
       if (full2 !== name && full2){
-        /* 把主讲之后的「双讲 / 穿插」包进可隐藏的 .cyc__x */
+        /* 把主讲之后的「双课时 / 穿插」包进可隐藏的 .cyc__x */
         const head = segStr(seg.course || name), rest = full2.slice((seg.course || name).length);
         body = head + '<span class="cyc__x">' + segStr(rest) + '</span>';
       }
@@ -571,13 +573,14 @@ function renderTables(){
   const cs = CY.courses;
   const tot = cs.reduce((a,c) => a + c.total, 0), dn = cs.reduce((a,c) => a + c.done, 0);
   $('#courseTable').innerHTML =
-    '<div class="ptable__head"><span>课程总账</span><span class="ptable__sum">' + dn + ' / ' + tot + ' 讲已学 · 剩 ' + (tot - dn) + ' 讲</span></div>' +
-    '<table class="ptable"><thead><tr><th>课程</th><th>已学 / 总讲</th><th>剩余</th><th>排期</th></tr></thead><tbody>' +
+    '<div class="ptable__head"><span>课程总账</span><span class="ptable__sum">' + dn + ' / ' + tot + ' 课时已学 · 剩 ' + (tot - dn) + ' 课时</span></div>' +
+    '<table class="ptable"><thead><tr><th>课程</th><th>已学 / 总课时</th><th>剩余</th><th>构成（精讲／精练／综合）</th><th>排期</th></tr></thead><tbody>' +
     cs.map(c => '<tr><th scope="row">' + segStr(c.name) + '<span class="pbar"><i style="width:0%" data-w="' + Math.round(c.done / c.total * 100) + '"></i></span></th>' +
-      '<td class="num">' + c.done + ' / ' + c.total + '</td><td class="num">' + (c.total - c.done) + '</td><td>' + segStr(c.plan) + '</td></tr>').join('') +
-    '<tr class="is-sum"><th scope="row">合计</th><td class="num">' + dn + ' / ' + tot + '</td><td class="num">' + (tot - dn) + '</td>' +
-      '<td>时间预算 ' + CY.budget.need + ' / 可用 ' + CY.budget.have + '，余量 ' + CY.budget.left + '</td></tr></tbody></table>' +
-    '<p class="ptable__foot">已学讲数随学习痕迹每晚自动更新（精讲／精练／综合刷题各算 1 讲）</p>';
+      '<td class="num">' + c.done + ' / ' + c.total + '</td><td class="num">' + (c.total - c.done) + '</td>' +
+      '<td class="num">' + segStr(c.mix || '—') + '</td><td>' + segStr(c.plan) + '</td></tr>').join('') +
+    '<tr class="is-sum"><th scope="row">合计</th><td class="num">' + dn + ' / ' + tot + '</td><td class="num">' + (tot - dn) + '</td><td>—</td>' +
+      '<td>时间账 ' + CY.budget.need + ' / 可用 ' + CY.budget.have + '，余量 ' + CY.budget.left + '</td></tr></tbody></table>' +
+    '<p class="ptable__foot">' + segStr('一节 = 一讲讲义、一场精练、一场综合练；已学课时随痕迹每晚自动更新') + '</p>';
   $('#goalTable').innerHTML =
     '<div class="ptable__head"><span>本期目标</span><span class="ptable__sum">仍然不设分数线、不刷模拟题、不看排名</span></div>' +
     '<table class="ptable"><thead><tr><th>#</th><th>目标</th><th>证据</th></tr></thead><tbody>' +
@@ -672,12 +675,35 @@ function renderAxis(){
 /* ---------- 学习痕迹 ---------- */
 let filter = '全部', keyword = '', freshId = null, pendingDel = null;
 let undoDel = null;
+/* 月份分组：默认只展开最近一个月，其余折叠成一行（痕迹会一直涨，不能无限下滑） */
+let openMonths = null;
+const DENSITY_KEY = 'traceDensity';
+function curDensity(){ const v = store.get(DENSITY_KEY, 'full'); return v === 'compact' ? 'compact' : 'full'; }
+/* 月份键（2026-12）→ 复用格历的 monthLabel(Date) */
+const ymLabel = ym => monthLabel(parseDT(String(ym) + '-01T00:00:00'));
+function ensureMonths(){
+  if (openMonths) return;
+  const first = allTraces()[0];
+  openMonths = new Set(first ? [String(first.date).slice(0, 7)] : []);
+}
 function matchFilter(t){
   if (filter === '全部') return true;
   if (filter.indexOf('topic:') === 0) return traceTopic(t) === filter.slice(6);
   if (filter.indexOf('kind:') === 0) return traceKind(t) === filter.slice(5);
   /* 兼容旧的单值筛选（外部若直接设了旧 type） */
   return traceKind(t) === filter || traceTopic(t) === filter;
+}
+function renderDensity(){
+  const box = $('#traceDensity'); if (!box) return;
+  const cur = curDensity();
+  const opt = [['full','展开'],['compact','紧凑']];
+  box.innerHTML = opt.map(o =>
+    '<button class="chip' + (o[0] === cur ? ' is-active' : '') + '" type="button" data-density="' + o[0] + '" aria-pressed="' + (o[0] === cur) + '">' + o[1] + '</button>').join('');
+  $$('#traceDensity [data-density]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.density === curDensity()) return;
+    store.set(DENSITY_KEY, b.dataset.density);
+    renderDensity(); renderTraces();
+  }));
 }
 function renderFilters(){
   const topics = (C.taxonomy && C.taxonomy.topics) || [];
@@ -703,13 +729,25 @@ function renderTraces(){
     list = list.filter(t => [t.title,t.body,t.note,t.src,traceTopic(t),traceKind(t),t.date].join(' ').toLowerCase().indexOf(k) >= 0);
   }
   $('#traceEmpty').hidden = list.length > 0;
-  $('#traceList').innerHTML = list.map(t => {
+  /* 搜索或筛选时全部展开，否则按月分组、只展开最近一个月 */
+  const searching = !!keyword.trim() || filter !== '全部';
+  ensureMonths();
+  if (searching){ list.forEach(t => openMonths.add(String(t.date).slice(0, 7))); }
+  const groups = [];
+  list.forEach(t => {
+    const ym = String(t.date).slice(0, 7);
+    let g = groups[groups.length - 1];
+    if (!g || g.ym !== ym){ g = { ym: ym, items: [] }; groups.push(g); }
+    g.items.push(t);
+  });
+  const dense = curDensity() === 'compact';
+  const card = t => {
     const d = parseDT(t.date + 'T00:00:00');
     const nums = [t.questions ? t.questions + ' 题' : '', t.minutes ? t.minutes + ' 分钟' : '', typeof t.score === 'number' ? t.score + ' 分' : ''].filter(Boolean).join(' · ');
     const by = t.by === 'ai' ? 'AI 代记' : t.by === 'me' ? '自己记的' : '知识库';
     return '<li class="trace"><div class="trace__when"><div class="trace__date">' + md(d) + '</div>' +
       '<div class="trace__week">' + d.getFullYear() + ' / 周' + WEEK[d.getDay()] + '</div></div>' +
-      '<article class="trace__card' + (t.id === freshId ? ' is-fresh' : '') + (pendingDel === t.id ? ' is-deleting' : '') + '">' +
+      '<article class="trace__card' + (t.id === freshId ? ' is-fresh' : '') + (pendingDel === t.id ? ' is-deleting' : '') + '" tabindex="0">' +
         '<div class="trace__top"><span class="trace__type">' + segStr(traceTopic(t)) + '</span>' +
           '<span class="trace__kind">' + segStr(traceKind(t)) + '</span>' +
           '<span class="trace__by' + (t.by === 'ai' ? ' trace__by--ai' : '') + '">' + segStr(by) + '</span>' +
@@ -725,7 +763,30 @@ function renderTraces(){
             '<button class="tbtn tbtn--danger" type="button" data-del-ok="' + esc(t.id) + '">删除</button></div></div>'
           : '') +
       '</article></li>';
-  }).join('');
+  };
+  const renderGroup = g => {
+    const open = searching || openMonths.has(g.ym);
+    const mins = g.items.reduce((a, t) => a + (Number(t.minutes) || 0), 0);
+    const qs = g.items.reduce((a, t) => a + (Number(t.questions) || 0), 0);
+    const meta = g.items.length + ' 条' + (qs ? ' · ' + qs + ' 题' : '') + (mins ? ' · ' + mins + ' 分钟' : '');
+    return '<li class="tmonth' + (open ? ' is-open' : '') + '">' +
+      '<button class="tmonth__head" type="button" data-month="' + esc(g.ym) + '" aria-expanded="' + open + '">' +
+        '<i data-lucide="chevron-right" class="tmonth__chev"></i>' +
+        '<strong>' + esc(ymLabel(g.ym)) + '</strong><span>' + esc(meta) + '</span></button>' +
+      '<div class="tmonth__wrap"><ol class="tmonth__body">' + g.items.map(card).join('') + '</ol></div>' +
+    '</li>';
+  };
+  $('#traceList').className = 'trace-list' + (dense ? ' is-compact' : '');
+  $('#traceList').innerHTML = groups.map(renderGroup).join('');
+  /* 月份折叠：只切 class，不重渲染（折叠/展开都有真实过渡，不瞬间切换） */
+  $$('#traceList [data-month]').forEach(b => b.addEventListener('click', () => {
+    const ym = b.dataset.month, li = b.closest('.tmonth');
+    if (!li) return;
+    const nowOpen = !openMonths.has(ym);
+    if (nowOpen) openMonths.add(ym); else openMonths.delete(ym);
+    li.classList.toggle('is-open', nowOpen);
+    b.setAttribute('aria-expanded', String(nowOpen));
+  }));
   freshId = null;
   icons();
   /* 删除是就地两段式：先进入确认态，再执行；取消与 Esc 都可退出，焦点回到取消按钮 */
@@ -903,7 +964,33 @@ function initForms(){
 }
 
 /* ---------- 全局 ---------- */
+/* ---------- 顶栏分区导航：点击平滑跳到分区，滚动时高亮当前分区 ----------
+   整站不再只能靠下滑：顶部常驻 4 个分区入口，数字键 1–4 直达。 */
+const SECTIONS = [['calendar','格历'],['today','今天'],['axis','规划'],['traces','痕迹']];
+function scrollToSection(id){
+  const el = document.getElementById(id); if (!el) return;
+  if (window.__lenis && window.__lenis.scrollTo){ window.__lenis.scrollTo(el, {offset: -66}); }
+  else { const y = el.getBoundingClientRect().top + window.scrollY - 66; window.scrollTo({top: y, behavior: 'smooth'}); }
+}
+function initSectionNav(){
+  const nav = $('#sectionNav'); if (!nav) return;
+  nav.innerHTML = SECTIONS.map((s, i) =>
+    '<a class="secnav__item" href="#' + s[0] + '" data-sec="' + s[0] + '"><kbd>' + (i + 1) + '</kbd>' + segStr(s[1]) + '</a>').join('');
+  $$('#sectionNav [data-sec]').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault(); scrollToSection(a.dataset.sec);
+  }));
+  const mark = () => {
+    const y = window.scrollY + 120;
+    let cur = SECTIONS[0][0];
+    SECTIONS.forEach(s => { const el = document.getElementById(s[0]); if (el && el.offsetTop <= y) cur = s[0]; });
+    $$('#sectionNav [data-sec]').forEach(a => a.classList.toggle('is-active', a.dataset.sec === cur));
+  };
+  window.addEventListener('scroll', mark, {passive: true});
+  mark();
+}
+
 function initGlobal(){
+  initSectionNav();
   $('#quoteBtn').addEventListener('click', nextQuote);
   ['#refBtn', '#refBtn2'].forEach(id => { const b = $(id); if (b) b.addEventListener('click', e => openRefs(e.currentTarget)); });
   $('#drawerClose').addEventListener('click', () => closeLayer($('#drawer')));
@@ -917,6 +1004,10 @@ function initGlobal(){
       if (pendingDel){ pendingDel = null; renderTraces(); }
     }
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (!typing && /^[1-4]$/.test(e.key)){
+      const s = SECTIONS[Number(e.key) - 1];
+      if (s){ e.preventDefault(); scrollToSection(s[0]); return; }
+    }
     if (!typing && (e.key === 'n' || e.key === 'N')){ e.preventDefault(); $('#addBtn').click(); }
     if (!typing && e.key === '/'){ e.preventDefault(); $('#traceSearch').focus(); $('#traces').scrollIntoView({block:'start'}); }
   });
@@ -942,7 +1033,7 @@ function initMotion(){
 }
 
 function renderAll(){
-  renderClock(); renderCalendar(); renderCycle(); renderStats(); renderTasks(); renderAxis(); renderTrack(); renderFilters(); renderTraces();
+  renderClock(); renderCalendar(); renderCycle(); renderStats(); renderTasks(); renderAxis(); renderTrack(); renderFilters(); renderDensity(); renderTraces();
   segmentStatic(); icons();
 }
 

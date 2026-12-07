@@ -64,7 +64,7 @@ IDS = ["topDate", "calSub", "cdLine", "phaseLine", "streakLine", "calNav", "calG
        "cycStatus", "cycleBlocks", "cycBudget", "cycleGrid",
        "nextLabel", "nextDesc", "nextBlock", "nextDate", "nextLeft", "scoreGap", "scoreTrack", "scoreNow", "scoreTarget",
        "courseTable", "goalTable",
-       "milestoneList", "traceFilters", "traceList", "fType", "examPresets"]
+       "milestoneList", "traceFilters", "traceDensity", "traceList", "sectionNav", "fType", "examPresets"]
 
 FIELDS = ["id", "date", "topic", "kind", "type", "title", "body", "note", "minutes", "questions", "score", "src", "by"]
 

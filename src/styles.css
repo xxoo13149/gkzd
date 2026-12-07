@@ -55,6 +55,15 @@ p,blockquote,.axis__desc,.trace__body{text-wrap:pretty}
   font-size:15px;font-weight:800;border-radius:var(--r)}
 .brand__name{font-size:15px;font-weight:700;letter-spacing:.02em}
 .topbar__right{display:flex;align-items:center;gap:10px}
+/* ---------- 顶栏分区导航：整站不必只能下滑，1–4 键直达 ---------- */
+.secnav{display:flex;align-items:center;gap:2px;margin-left:auto;margin-right:14px}
+.secnav__item{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;font-size:12px;color:var(--ink-2);white-space:nowrap;word-break:keep-all;
+  border:1px solid transparent;border-radius:var(--r);transition:background .2s ease,color .2s ease,border-color .2s ease}
+.secnav__item:hover{background:var(--surface-2);color:var(--ink)}
+.secnav__item.is-active{color:var(--green);border-color:var(--line-strong);background:var(--surface);font-weight:600}
+.secnav__item kbd{font-family:var(--mono);font-size:9.5px;color:var(--muted);border:1px solid var(--line);
+  border-radius:var(--r);padding:1px 4px;line-height:1.2}
+.secnav__item.is-active kbd{color:var(--red);border-color:rgba(192,57,43,.4)}
 .topbar__date{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.06em;margin-right:6px}
 .tbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 12px;font-size:12px;
   border:1px solid var(--line-strong);border-radius:var(--r);color:var(--ink);background:transparent;
@@ -256,6 +265,36 @@ p,blockquote,.axis__desc,.trace__body{text-wrap:pretty}
 .trace__note{margin-top:11px;padding:7px 0 7px 12px;border-left:2px solid var(--red);font-size:13px;
   font-weight:600;color:var(--red);line-height:1.7;text-decoration:underline wavy rgba(192,57,43,.25);text-underline-offset:5px}
 .trace__src{display:block;font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:11px}
+/* ---------- 痕迹按月分组：默认只展开最近一个月，其余折叠成一行 ---------- */
+.tmonth{position:relative;margin-bottom:6px}
+.tmonth__head{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;
+  border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);
+  font-size:12.5px;color:var(--ink);text-align:left;
+  transition:background .2s ease,border-color .2s ease}
+.tmonth__head:hover{border-color:var(--line-strong)}
+.tmonth__head strong{font-family:var(--mono);font-size:12.5px;font-weight:700;letter-spacing:.03em}
+.tmonth__head span{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-left:auto}
+.tmonth__head i[data-lucide]{color:var(--green)}
+/* 折叠用 grid 行高 0fr→1fr 过渡：真实可测的动画，不瞬间切换 */
+.tmonth__wrap{display:grid;grid-template-rows:0fr;transition:grid-template-rows .32s cubic-bezier(.2,.8,.2,1)}
+.tmonth.is-open > .tmonth__wrap{grid-template-rows:1fr}
+.tmonth__body{margin-top:14px;min-height:0;overflow:hidden}
+.tmonth__chev{transition:transform .28s ease}
+.tmonth.is-open .tmonth__chev{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){
+  .tmonth__wrap,.tmonth__chev{transition:none}
+}
+.tmonth.is-open > .tmonth__head{background:transparent;border-color:var(--line);margin-bottom:2px}
+.chips--density{flex:none}
+.chips--density .chip{border-style:solid}
+/* ---------- 紧凑密度：只留标题行，正文与批注收起（点开才看） ---------- */
+.trace-list.is-compact .trace__body,
+.trace-list.is-compact .trace__note,
+.trace-list.is-compact .trace__src{display:none}
+.trace-list.is-compact .trace{padding-bottom:10px}
+.trace-list.is-compact .trace__card{padding:11px 16px}
+.trace-list.is-compact .trace__title{font-size:14px;margin-bottom:0}
+.trace-list.is-compact .trace__top{margin-bottom:5px}
 .trace-empty{text-align:center;padding:44px 0;color:var(--muted);font-size:12.5px}
 
 /* ---------- 今日清单：三档切换（细线分段，无阴影、无位移） ---------- */
@@ -359,7 +398,7 @@ section[id]{scroll-margin-top:66px}
 .ptable tr.is-sum th,.ptable tr.is-sum td{border-top:1px solid var(--line-strong);background:var(--surface-2)}
 .pbar{display:block;width:100%;max-width:150px;height:3px;background:var(--line);margin-top:6px}
 .pbar i{display:block;height:100%;background:var(--green)}
-.ptable__foot{padding:8px 16px;font-size:10.5px;color:var(--muted);border-top:1px solid var(--line)}
+.ptable__foot{padding:8px 16px;font-size:10.5px;color:var(--muted);border-top:1px solid var(--line);word-break:keep-all;text-wrap:balance}
 
 
 /* ---------- 痕迹删除（就地两段式：细线、无 hover 位移、可撤销） ---------- */
@@ -442,7 +481,19 @@ section[id]{scroll-margin-top:66px}
   .axis-list{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:20px}
   .axis-list li{border-right:1px solid var(--line-light);padding-right:14px}
 }
+@media (max-width:900px){
+  .secnav__item kbd{display:none}
+  .secnav__item{padding:6px 8px;white-space:nowrap}
+  .topbar__date{display:none}
+}
 @media (max-width:620px){
+  /* 窄屏：顶栏只留品牌与「记一笔」，分区导航改成贴底固定条（不挤顶栏、不逐字折行） */
+  .secnav{position:fixed;left:0;right:0;bottom:0;z-index:31;margin:0;justify-content:space-around;
+    background:var(--bg);border-top:1px solid var(--line-strong);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+  .secnav__item{flex:1 1 0;justify-content:center;padding:8px 4px;font-size:12px;white-space:nowrap}
+  .secnav__item kbd{display:none}
+  .topbar__date{display:none}
+  body{padding-bottom:52px}
   .wrap{width:calc(100% - 32px)}
   .topbar{height:54px;padding:0 16px}
   .topbar__date{display:none}
