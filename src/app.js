@@ -345,19 +345,25 @@ function planFor(key){
   const extra = CY.extra.filter(e => e.date === key).map(e => e.course);
   const tasks = [], sat = dow === 6, sun = dow === 0, wk = pos.week, good = tier === 'good';
   const lecture = n => mk('lecture', {min: P.lecture.min * n}, P.lecture.text.replace('{n}', n).replace('{course}', seg.course || '当天课时'));
-  if (seg.kind === 'final'){
-    /* 期末块（v9）：中午 15 题维持手感；每周 3 课时（申论 1 + 科学推理 2）按周一/周五科学、周三申论摊开 */
-    tasks.push(mk('keep', P.keep));
-    if (dow === 3) extra.push('申论');
-    else if (dow === 1 || dow === 5) extra.push('科学推理');
-  } else if (seg.kind === 'buffer'){
-    tasks.push(mk('main', P.buffer));
+  if (seg.kind === 'speed'){
+    /* v10 提速期：周一资料套、周二数量套、周三碎片、周四资料套、周五错题、周六专攻、周日结算 */
+    const sw = CY.speedWeek.find(x => x.dow === dow) || CY.speedWeek[0];
+    /* 期末周 / 保底档：只做资料 1 套 ＋ 数量 1 套，不做专攻与结算之外的事 */
+    const isExamWeek = wk === 4 || wk === 5;
+    if (tier === 'low' || isExamWeek){
+      tasks.push(mk('low0', P.low[0]), mk('low1', P.low[1]));
+      if (dow === 0) tasks.push(mk('review', P.review));
+    } else {
+      tasks.push(mk('speed', {min: sw.min}, sw.text));
+      if (good && dow !== 3) tasks.push(mk('noon', P.noon));
+      if (dow === 0) tasks.push(mk('review', P.review));
+    }
   } else if (seg.kind === 'wrap'){
     tasks.push(mk('a', P.wrapA), mk('b', P.wrapB));
   } else {
     const dbl = !!seg.weekendDouble && (sat || sun);
-    /* v9 判断推理启动日：先做「图形推理入口 60 分钟」，做完再开讲 */
-    if (seg.kickoff && P.kickoff) tasks.push(mk('kickoff', P.kickoff));
+    /* v10 判断推理 01/25 启动日：先做「图形推理入口 60 分钟」，做完再开讲 */
+    if (seg.kickoff && P.kickoff && key === seg.from) tasks.push(mk('kickoff', P.kickoff));
     if (!sat || good) tasks.push(mk('noon', P.noon));
     if (sat){
       tasks.push(lecture(2), mk('review', P.review));
@@ -369,8 +375,6 @@ function planFor(key){
       if (wk >= 2 && (good || pos.idx % 2 === 0)) tasks.push(mk('drill', good ? P.drillFull : P.drillHalf));
     }
     if (!sat || good) tasks.push(mk('night', P.night));
-    if (dow === 3) extra.push('申论');
-    if (dow === 5 && seg.course !== '科学推理') extra.push('科学推理');
   }
   extra.forEach((c, i) => tasks.push({ id: 'extra' + i, text: c + ' 1 课时', min: 60 }));
   return Object.assign(out, { tasks: tasks });
@@ -450,21 +454,36 @@ const CY = C.cycle;
 const CY_START = parseDT(CY.start + 'T00:00:00');
 const CY_END = parseDT(CY.end + 'T00:00:00');
 const CY_DAYS = dayDiff(CY_END, CY_START) + 1;
-const EXAM_N = '①②③④';
+const EXAM_N = '②③④⑤';
+const EXAM_N_OF = n => EXAM_N[n - 2] || String(n);
 function cyclePos(d){
   const idx = dayDiff(d, CY_START);
   return { idx: idx, week: Math.floor(idx / 7) + 1, inCycle: idx >= 0 && idx < CY_DAYS };
 }
 function blockOf(key){ return CY.blocks.find(b => key >= b.start && key <= b.end) || null; }
-/* 周目标：第 1 / 2 周取爬坡曲线；周起始日落在块 B 即「期末」；其余为常态 */
+/* 周目标（v10）：块 A 提速期按 A1/A2/A3 配速档；块 B/C 为课时段。
+   周起始日落在块 A 的前 7 周查 ramp.weeks == A1/A2/A3；否则给课时档。 */
 function weekGoal(week){
   const b = blockOf(dateKey(addDays(CY_START, (week - 1) * 7)));
-  return CY.ramp.find(r => Array.isArray(r.weeks) ? r.weeks.indexOf(week) >= 0
-    : (r.weeks === 'final') === !!(b && b.id === 'B')) || CY.ramp[CY.ramp.length - 1];
+  if (b && b.id === 'A'){
+    const r = CY.ramp.find(x => x.weeks === 'A1' && week <= 2)
+      || CY.ramp.find(x => x.weeks === 'A2' && week <= 5)
+      || CY.ramp.find(x => x.weeks === 'A3');
+    if (r) return { hours: '资料 ' + r.ziR, goal: '数量数运 ' + r.sy, weeks: r.weeks };
+  }
+  if (b && (b.id === 'B' || b.id === 'C')) return { hours: b.lectures + ' 课时', goal: b.note || '课时段', weeks: b.id };
+  return { hours: '提速', goal: '限时刷题', weeks: 'A1' };
 }
-const isFinalWeek = week => weekGoal(week).weeks === 'final';
+/* v10 无「期末」块概念；块 C 末周（收口）单独标记 */
+const isFinalWeek = week => {
+  const b = blockOf(dateKey(addDays(CY_START, (week - 1) * 7)));
+  return !!(b && b.id === 'C' && dayDiff(parseDT(b.end + 'T00:00:00'), addDays(CY_START, (week - 1) * 7)) <= 7);
+};
 const SHORT = { '资料分析': '资', '判断推理': '判', '数量关系': '数', '言语理解': '言', '科学推理': '科', '申论': '申' };
 const shortOf = c => SHORT[c] || String(c || '').charAt(0);
+/* 周期墙表头从起点那天起排（v10 起点 12/07 是周一）：格 i → 真实星期（0=周日） */
+const CYC_START_DOW = CY_START.getDay();
+const dowOf = i => (CYC_START_DOW + i) % 7;
 function weekRange(week){
   const a = addDays(CY_START, (week - 1) * 7);
   return md(a) + '–' + md(addDays(a, 6));
@@ -476,7 +495,7 @@ function renderCycle(){
   const exams = {}; CY.exams.forEach(e => { exams[e.date] = e.n; });
   const weeks = Math.ceil(CY_DAYS / 7);
   let html = '<div class="cyc__cor" aria-hidden="true"></div>';
-  html += ['六','日','一','二','三','四','五'].map(h => '<div class="cyc__h" aria-hidden="true">' + h + '</div>').join('');
+  html += [0,1,2,3,4,5,6].map(i => WEEK[dowOf(i)]).map(h => '<div class="cyc__h" aria-hidden="true">' + h + '</div>').join('');
   let passed = 0, marked = 0;
   for (let w = 0; w < weeks; w++){
     const final = isFinalWeek(w + 1), goal = weekGoal(w + 1);
@@ -492,18 +511,17 @@ function renderCycle(){
       const cls = ['cyc__day', 'is-b-' + (blk ? blk.id : 'none'),
         done ? 'is-done' : '', today ? 'is-today' : '', dd > 0 ? 'is-future' : 'is-past',
         exams[k] ? 'is-exam' : '', (blk && k === blk.start) ? 'is-first' : ''];
-      /* 格子里写当天主讲课：整卷 > 期末 / 缓冲 / 收口 > 主讲（周六与双讲段周日标「双课时」）＋ 穿插课时 */
+      /* v10 格内文案：块 A 提速期写周几刷题类型；整卷 > 收口 > 主讲 > 穿插课时 */
       const seg = CY.lectures.find(x => k >= x.from && k <= x.to) || {};
       const ex = CY.extra.filter(e => e.date === k).map(e => e.course);
       let name = '', short = '';
-      /* 周六一律双课时（v9 周节奏：周六 2 课时）；周日只在「周末双课时」段双课时 */
+      /* 周六双课时：判断/言语段的周末双课时；周日只在 weekendDouble 段双课时 */
       const dbl = (i === 0 && seg.kind === 'main') || (!!seg.weekendDouble && i === 1);
-      /* 格内一行 =「日号 + 当天主讲课」，不折行（短文本按钮不允许末行孤字）；
-         「双讲」与穿插讲放在 .cyc__x，中窄屏隐藏，最窄屏退成单字简称 */
+      /* 格内一行 =「日号 + 当天主课」，不折行；双课时/穿插放在 .cyc__x，最窄屏退成单字简称 */
       let full2 = '';
-      if (exams[k]){ name = '整卷 ' + EXAM_N[exams[k] - 1]; short = EXAM_N[exams[k] - 1]; }
-      else if (seg.kind === 'final'){ name = '期末'; short = '末'; }
-      else if (seg.kind === 'buffer'){ name = '补讲'; full2 = '补讲 / 缓冲'; short = '补'; }
+      const sw = seg.kind === 'speed' ? (CY.speedWeek.find(x => x.dow === dowOf(i)) || CY.speedWeek[0]) : null;
+      if (exams[k]){ name = '整卷 ' + EXAM_N_OF(exams[k]); short = EXAM_N_OF(exams[k]); }
+      else if (sw){ name = sw.short; short = sw.short.charAt(0); }
       else if (seg.kind === 'wrap'){ name = 'A4 收口'; full2 = '三张 A4 收口'; short = '收'; }
       else if (seg.course){
         name = seg.course; short = shortOf(seg.course) + (dbl ? '双' : '');
@@ -541,7 +559,8 @@ function renderCycle(){
       : p.idx < 0 ? '本期 <b>' + CY_DAYS + '</b> 天还没开始' : '本期已收口') + '</span>' +
     '<span>已过 ' + passed + ' 天 · 留痕 ' + marked + ' 天</span>' +
     (goal ? '<span>本周 W' + p.week + ' · ' + goal.hours + ' · ' + segStr(goal.goal) + '</span>' : '') +
-    '<span>整卷 ' + papers + ' / ' + CY.exams.length + ' 次</span>';
+    '<span>整卷 ' + papers + ' / ' + CY.exams.length + ' 次</span>' +
+    '<span>目标 · 资料 ≤' + CY.target + ' 秒 / 题</span>';
 
   /* 块图例：点一下只看这一块（键盘可达），再点取消 */
   $('#cycBudget').textContent = '时间预算 ' + CY.budget.need + ' / 可用 ' + CY.budget.have + '，余量 ' + CY.budget.left;
@@ -550,7 +569,7 @@ function renderCycle(){
     bl.dataset.built = '1';
     bl.innerHTML = CY.blocks.map(b => '<button class="cycblk" type="button" data-block="' + b.id + '" aria-pressed="false">' +
       '<b>' + b.label + '</b><span>' + md(parseDT(b.start + 'T00:00:00')) + ' → ' + md(parseDT(b.end + 'T00:00:00')) + '</span>' +
-      '<span>' + b.lectures + ' 讲</span></button>').join('');
+      '<span>' + (b.lectures ? b.lectures + ' 课时' : '0 新课时') + '</span></button>').join('');
     $$('#cycleBlocks [data-block]').forEach(btn => btn.addEventListener('click', () => {
       const id = btn.dataset.block, on = btn.getAttribute('aria-pressed') !== 'true';
       $$('#cycleBlocks [data-block]').forEach(x => x.setAttribute('aria-pressed', 'false'));
@@ -580,9 +599,9 @@ function renderTables(){
       '<td class="num">' + segStr(c.mix || '—') + '</td><td>' + segStr(c.plan) + '</td></tr>').join('') +
     '<tr class="is-sum"><th scope="row">合计</th><td class="num">' + dn + ' / ' + tot + '</td><td class="num">' + (tot - dn) + '</td><td>—</td>' +
       '<td>时间账 ' + CY.budget.need + ' / 可用 ' + CY.budget.have + '，余量 ' + CY.budget.left + '</td></tr></tbody></table>' +
-    '<p class="ptable__foot">' + segStr('一节 = 一讲讲义、一场精练、一场综合练；已学课时随痕迹每晚自动更新') + '</p>';
+    '<p class="ptable__foot">' + segStr('36 / 105 已学（截至 12/07）；提速期刷题不产生新课时，判断 01/25 启动后随痕迹自动更新') + '</p>';
   $('#goalTable').innerHTML =
-    '<div class="ptable__head"><span>本期目标</span><span class="ptable__sum">仍然不设分数线、不刷模拟题、不看排名</span></div>' +
+    '<div class="ptable__head"><span>本期目标</span><span class="ptable__sum">不砍课、不刷模拟题、不设分数线、不看排名</span></div>' +
     '<table class="ptable"><thead><tr><th>#</th><th>目标</th><th>证据</th></tr></thead><tbody>' +
     CY.goals.map(g => '<tr><td class="num">' + g.n + '</td><th scope="row">' + segStr(g.text) + '</th><td>' + segStr(g.proof) + '</td></tr>').join('') +
     '</tbody></table>';
@@ -595,42 +614,52 @@ function renderTables(){
   });
 }
 
-/* ---------- 限时练得分率轨道（数据 = 痕迹里带得分的限时记录） ---------- */
-function trackPoints(){
-  return allTraces().filter(t => typeof t.score === 'number' && !isNaN(t.score))
-    .filter(t => ['限时真题', '套卷', '诊断基线'].indexOf(traceKind(t)) >= 0)
-    .slice().sort((a,b) => a.date.localeCompare(b.date)).slice(-8);
+/* ---------- 单题均速阶梯（v10 考核核心：均速越低越好） ----------
+   阶梯取 v10 原文：起点实测 129 秒 → 第 1–2 周 ≤116 → 第 3–5 周 ≤104 → 第 6–7 周 ≤96。
+   痕迹里同时有 minutes 与 questions 的场次按「分钟×60÷题量」落一个真实点。 */
+/* 从「≤ 116 秒」这类带符号文本里取数字 */
+const secOf = v => { const m = String(v).match(/\d+/); return m ? Number(m[0]) : NaN; };
+function paceActual(){
+  return allTraces().filter(t => Number(t.minutes) > 0 && Number(t.questions) > 0)
+    .map(t => ({ date: t.date, topic: traceTopic(t), sec: Math.round(t.minutes * 60 / t.questions) }))
+    .sort((a,b) => a.date.localeCompare(b.date));
 }
 function renderTrack(){
   const box = $('#scoreTrack'); if (!box) return;
-  const pts = trackPoints(), lo = 50, hi = 100, last = pts[pts.length - 1];
-  $('#scoreGap').textContent = pts.length ? '最近 ' + last.score + '% · ' + md(parseDT(last.date + 'T00:00:00')) : '还没有限时记录';
-  if (pts.length < 2){
-    box.innerHTML = '<p class="track__empty">做过限时练后，这里会按日期画出得分率</p>';
-    $('#scoreNow').textContent = ''; $('#scoreTarget').textContent = CY.target + '% 线 · 连续 3 次 ≥80%';
-    return;
-  }
-  const X = i => 4 + i * 92 / (pts.length - 1);              // 留 4% 边距，点不被裁
-  const Y = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
-  const line = pts.map((p, i) => X(i).toFixed(2) + ',' + (100 - Y(p.score)).toFixed(2)).join(' ');
-  const refTop = 100 - Y(CY.target);
-  box.innerHTML =
-    '<span class="track__ref" style="top:' + refTop + '%"><i></i>' + CY.target + '%</span>' +
-    '<svg class="track__line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + line + '"/></svg>' +
-    pts.map((p, i) => '<span class="track__pt' + (p.score >= CY.target ? ' is-ok' : '') + (i === pts.length - 1 ? ' is-last' : '') + '"' +
-      ' style="left:' + X(i) + '%;top:' + (100 - Y(p.score)) + '%"' +
-      ' title="' + md(parseDT(p.date + 'T00:00:00')) + ' · ' + p.score + '% · ' + esc(traceTopic(p)) + '"' +
-      ' aria-label="' + md(parseDT(p.date + 'T00:00:00')) + '，' + p.score + '%"></span>').join('') +
-    '<span class="track__lab" style="left:4%">' + md(parseDT(pts[0].date + 'T00:00:00')) + '</span>' +
-    '<span class="track__lab" style="left:96%">' + md(parseDT(last.date + 'T00:00:00')) + '</span>';
+  const ps = CY.paceStart, ramp = CY.ramp, target = CY.target;
+  const lo = 80, hi = 140;                   // 纵轴：秒数，越小越靠上（越快）
+  const Y = v => Math.max(2, Math.min(98, (v - lo) / (hi - lo) * 100));
+  const steps = [{ sec: secOf(ps.ziR), lab: '起点 ' + ps.ziR, date: ps.date }]
+    .concat(ramp.map(r => ({ sec: secOf(r.ziR), lab: r.label + ' ' + r.ziR, date: null })));
+  const actual = paceActual();
+  const last = actual[actual.length - 1];
+  $('#scoreGap').textContent = last ? '实测 ' + last.sec + ' 秒 · ' + md(parseDT(last.date + 'T00:00:00')) : '起点 ' + ps.ziR;
+  $('#scoreNow').textContent = '资料起点 ' + ps.ziR + ' · ' + ps.ziA;
+  $('#scoreTarget').textContent = '阶梯 ' + steps.map(x => x.sec).join(' → ') + ' 秒 · 越低越快';
+
+  /* 三档目标虚线 + 起点；折线画阶梯下降 */
+  const X = i => 6 + i * 88 / (steps.length - 1);
+  const line = steps.map((p, i) => X(i).toFixed(2) + ',' + Y(p.sec).toFixed(2)).join(' ');
+  const refTop = Y(target);
+  let html = '<span class="track__ref" style="top:' + refTop + '%"><i></i>目标 ≤' + target + ' 秒</span>' +
+    '<svg class="track__line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + line + '"/></svg>';
+  steps.forEach((p, i) => {
+    html += '<span class="track__pt' + (i === 0 ? ' is-last' : '') + '" style="left:' + X(i) + '%;top:' + Y(p.sec) + '%"' +
+      ' title="' + esc(p.lab) + '" aria-label="' + esc(p.lab) + '"></span>';
+    html += '<span class="track__lab" style="left:' + X(i) + '%">' + esc(p.lab.split(' ')[0]) + '</span>';
+  });
+  /* 真实测点（有分钟＋题量的场次）——若与阶梯日期重合略下移避免叠点 */
+  actual.forEach((p, i) => {
+    html += '<span class="track__pt is-ok" style="left:' + (X(0) + 3) + '%;top:' + (Y(p.sec) + 3) + '%"' +
+      ' title="' + md(parseDT(p.date + 'T00:00:00')) + ' · ' + p.topic + ' · ' + p.sec + ' 秒/题"' +
+      ' aria-label="' + md(parseDT(p.date + 'T00:00:00')) + '，' + p.sec + ' 秒"></span>';
+  });
+  box.innerHTML = html;
   if (window.gsap && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
     const pl = box.querySelector('polyline'), len = pl.getTotalLength();
     gsap.fromTo(pl, {strokeDasharray: len, strokeDashoffset: len}, {strokeDashoffset: 0, duration: .9, ease: 'power2.out'});
-    gsap.from(box.querySelectorAll('.track__pt'), {opacity: 0, scale: .4, duration: .3, ease: 'power2.out',
-      stagger: .07, clearProps: 'opacity,transform'});
+    gsap.from(box.querySelectorAll('.track__pt'), {opacity: 0, scale: .4, duration: .3, ease: 'power2.out', stagger: .06, clearProps: 'opacity,transform'});
   }
-  $('#scoreNow').textContent = traceTopic(last) + ' · ' + md(parseDT(last.date + 'T00:00:00'));
-  $('#scoreTarget').textContent = '实心 = ≥' + CY.target + '% · 空心 = 未到';
 }
 
 /* ---------- 排期节点（规划 v6 的绝对日期） ---------- */

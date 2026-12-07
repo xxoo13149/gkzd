@@ -159,7 +159,7 @@ p,blockquote,.axis__desc,.trace__body{text-wrap:pretty}
 /* ---------- 通用章节 ---------- */
 .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding-bottom:14px;border-bottom:1px solid var(--line-strong);margin-bottom:22px}
 .sec-head h2{font-size:21px;font-weight:800;letter-spacing:.01em}
-.sec-note{font-size:12px;color:var(--muted);margin-bottom:3px}
+.sec-note{font-size:12px;color:var(--muted);margin-bottom:3px;word-break:keep-all;text-wrap:balance}
 .sec-head--light{border-color:var(--line-light)}
 .sec-head--light h2{color:var(--surface)}
 .sec-head--light .sec-note{color:rgba(233,236,235,.66)}
