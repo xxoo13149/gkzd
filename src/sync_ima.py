@@ -144,8 +144,13 @@ def add(path,dry):
     if not fresh:print(json.dumps({'ok':True,'added':0,'changed':False},ensure_ascii=False));return
     days={}
     for x in old:days.setdefault(x.get('date'),[]).append(x)
+    # 幂等以「同日 + 正文 + 来源」为准，不比较 title：历史记录的 title 与
+    # 知识库标题口径可能不同，若把 title 纳入条件，同一条已同步记录会被
+    # 误判为新增而重复写入。批次内部同样应用该拦截。
+    norm=lambda s:(s or '').strip() if isinstance(s,str) else s
     for x in fresh:
-        if any(y.get('title')==x['title'] and y.get('body')==x['body'] and y.get('src')==x['src'] for y in days.get(x['date'],[])):fail('same-day likely duplicate content: '+x['id'])
+        if any(norm(y.get('body'))==norm(x['body']) and norm(y.get('src'))==norm(x['src']) for y in days.get(x['date'],[])):fail('same-day likely duplicate content: '+x['id'])
+        days.setdefault(x['date'],[]).append(x)
     fresh.sort(key=lambda x:(x['date'],x['id']),reverse=True); pos=text.index(MARKER)+len(MARKER)
     new_text=text[:pos]+NEWLINE+''.join('  '+json.dumps(x,ensure_ascii=False,separators=(',',':'))+','+NEWLINE for x in fresh)+text[pos:]
     cfg=read_text(CONFIG); new_cfg,keys=update_config(cfg,fresh); html=read_text(HOME); slots=read_slots(html)
