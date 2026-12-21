@@ -54,11 +54,11 @@ window.GK_CONFIG = {
       { name: '数量关系', total: 15, done: 15, plan: '12/06 收尾 · 本阶段转入提速', mix: '7 ／ 6 ／ 2' },
       { name: '判断推理', total: 19, done: 0,  plan: '01/25 启动 · 块 B 主攻', mix: '待点清单' },
       { name: '言语理解', total: 16, done: 0,  plan: '02/06–02/19 · 块 B', mix: '待点清单' },
-      { name: '申论',     total: 17, done: 1,  plan: '块 B 4 节 ＋ 块 C 12 节', mix: '待点清单' },
+      { name: '申论',     total: 17, done: 2,  plan: '块 B 4 节 ＋ 块 C 12 节', mix: '待点清单' },
       { name: '科学推理', total: 18, done: 0,  plan: '02/20–03/05 · 块 C', mix: '待点清单' }
     ],
     /* 已由定时任务计入总账的课时标识「板块|类型|序号」，初始为空=基线已含截至成文时的课时 */
-    countedLessons: [],
+    countedLessons: ['申论|精练|申论精练单一题例2381字符200格4条'],
     budget: { need: '≈ 94h', have: '≈ 97h', left: '≈ 3h（紧）· 03/23–03/29 一周缓冲' },
     /* 每天怎么过（v10 提速期周排期）。满档 ≈ 3.5h/周；保底 = 资料1＋数量1 ≈ 1.5h/周 */
     tiers: [
